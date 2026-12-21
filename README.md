@@ -209,30 +209,43 @@ Expected response:
 
 ## CI/CD Pipeline
 
-The project is being prepared for an automated CI/CD pipeline using GitHub Actions.
+The project uses GitHub Actions to automate testing, Docker image creation, and deployment to AWS.
 
-The planned pipeline stages are:
+### Pipeline stages
 
-1. Checkout source code.
-2. Install Python dependencies.
-3. Run automated tests.
-4. Build Docker image tagged with the Git commit SHA.
-5. Push the image to Amazon ECR.
-6. Deploy the application to Amazon EC2.
-7. Verify the application health endpoint.
-8. Send success or failure email notifications.
+1. **Trigger:** Runs on pushes to `main` or manual workflow dispatch.
+2. **Checkout:** Retrieves source code from GitHub.
+3. **Test environment:** Sets up Python 3.12 and MongoDB 8.
+4. **Dependencies:** Installs packages from `requirements.txt`.
+5. **Automated testing:** Runs `pytest`.
+6. **AWS authentication:** Uses GitHub Actions OIDC to assume an IAM role without long-lived AWS access keys.
+7. **Build and push:** Builds the Docker image and pushes it to Amazon ECR, tagged with the Git commit SHA.
+8. **Deployment:** Uses AWS Systems Manager (SSM) to deploy the image to EC2.
+9. **Health verification:** Checks the `/health` endpoint and MongoDB connectivity.
+10. **Notifications:** Sends email notifications for pipeline success or failure.
 
-AWS resources, GitHub Actions secrets, and deployment configuration will be documented after implementation and verification.
+### AWS deployment architecture
+
+- **Amazon ECR:** Stores versioned Docker images.
+- **Amazon EC2:** Hosts the Flask application and MongoDB containers.
+- **AWS Systems Manager:** Executes deployment commands remotely.
+- **IAM and OIDC:** Provide role-based authentication between GitHub Actions and AWS.
+- **Docker Network:** Enables communication between Flask and MongoDB.
+- **MongoDB Volume:** Provides persistent database storage.
+
+The Flask application is mapped to `127.0.0.1:5000` on the EC2 host and is not directly exposed on a public network port.
 
 ---
 
 ## Security
 
-- Keep `.env` and `.pem` files out of Git.
-- Use GitHub Secrets for sensitive pipeline credentials.
-- Use restricted AWS IAM permissions.
-- Avoid exposing database ports publicly.
-- Use secure credentials for production deployments.
+- GitHub Actions authenticates with AWS using OIDC instead of long-lived AWS access keys.
+- AWS access is controlled through IAM roles and permissions.
+- Sensitive configuration and SMTP credentials are stored in GitHub Actions Secrets.
+- Do not commit `.env`, private keys, passwords, or other sensitive files to Git.
+- MongoDB is accessed through the internal Docker network and is not publicly exposed.
+- The application is bound to localhost on the EC2 host.
+- AWS Systems Manager is used for remote deployment and administration.
 
 ---
 
@@ -240,27 +253,28 @@ AWS resources, GitHub Actions secrets, and deployment configuration will be docu
 
 ```text
 flask_Practice/
-│
-├── .github/
-│   └── workflows/
-├── templates/
-│   ├── base.html
-│   ├── index.html
-│   ├── add_student.html
-│   └── update_student.html
-│
-├── app.py
-├── test_app.py
-├── requirements.txt
-├── Dockerfile
-├── .dockerignore
-├── .env.example
-├── .gitignore
-└── README.md
-```
-
----
-
+|
+|-- .github/
+|   |-- workflows/
+|       |-- ci-cd.yml
+|
+|-- templates/
+|   |-- base.html
+|   |-- index.html
+|   |-- add_student.html
+|   |-- update_student.html
+|
+|-- app.py
+|-- test_app.py
+|-- requirements.txt
+|-- Dockerfile
+|-- .dockerignore
+|-- .env.example
+|-- .gitignore
+|-- start_flask.sh
+|-- azure-pipelines.yml
+|-- README.md
+|-- LICENSE
 ## Screenshots
 
 **Home Page**
