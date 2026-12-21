@@ -52,6 +52,16 @@ jobs:
         run: |
           python -m pytest -v
 
+      - name: Validate AWS role ARN configuration
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          EXPECTED_ARN="arn:aws:iam::382888095758:role/GitHubActionsFlaskCICD"
+          if [ "$AWS_ROLE_ARN" != "$EXPECTED_ARN" ]; then
+            echo "::error::AWS_ROLE_ARN secret does not match the expected IAM role ARN."
+            exit 1
+          fi
+          echo "AWS_ROLE_ARN matches the expected IAM role."
       - name: Configure AWS credentials
         id: aws
         uses: aws-actions/configure-aws-credentials@v4
