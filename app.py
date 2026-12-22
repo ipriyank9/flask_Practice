@@ -1,5 +1,5 @@
 
-from flask import Flask, render_template, request, redirect, url_for, jsonify
+from flask import Flask, render_template, request, redirect, url_for, jsonify, abort
 from flask_pymongo import PyMongo
 from bson.objectid import ObjectId
 from dotenv import load_dotenv
@@ -58,9 +58,14 @@ def create_app(test_config=None):
 
     @app.route('/update/<student_id>', methods=['GET', 'POST'])
     def update_student(student_id):
+        if not ObjectId.is_valid(student_id):
+            abort(400)
         student = mongo.db.students.find_one(
             {"_id": ObjectId(student_id)}
         )
+
+        if student is None:
+            abort(404)
 
         if request.method == 'POST':
             new_name = request.form['name']
@@ -81,9 +86,14 @@ def create_app(test_config=None):
 
     @app.route('/delete/<student_id>')
     def delete_student(student_id):
-        mongo.db.students.delete_one(
+        if not ObjectId.is_valid(student_id):
+            abort(400)
+        result = mongo.db.students.delete_one(
             {"_id": ObjectId(student_id)}
         )
+
+        if result.deleted_count == 0:
+            abort(404)
         return redirect(url_for('index'))
 
     return app

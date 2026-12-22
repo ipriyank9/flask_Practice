@@ -53,6 +53,7 @@ jobs:
           python -m pytest -v
 
       - name: Validate AWS role ARN configuration
+        id: validate-aws-role
         env:
           AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
         run: |
@@ -270,6 +271,7 @@ jobs:
           PYTHON_OUTCOME: ${{ steps.python.outcome }}
           INSTALL_OUTCOME: ${{ steps.install.outcome }}
           TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          ROLE_VALIDATION_OUTCOME: ${{ steps.validate-aws-role.outcome }}
           AWS_OUTCOME: ${{ steps.aws.outcome }}
           ECR_OUTCOME: ${{ steps.login-ecr.outcome }}
           BUILD_OUTCOME: ${{ steps.docker-build.outcome }}
@@ -287,6 +289,8 @@ jobs:
             FAILED_STAGE="Install requirements"
           elif [[ "$TESTS_OUTCOME" == "failure" ]]; then
             FAILED_STAGE="Run pytest"
+          elif [[ "$ROLE_VALIDATION_OUTCOME" == "failure" ]]; then
+            FAILED_STAGE="Validate AWS role ARN configuration"
           elif [[ "$AWS_OUTCOME" == "failure" ]]; then
             FAILED_STAGE="Configure AWS credentials"
           elif [[ "$ECR_OUTCOME" == "failure" ]]; then

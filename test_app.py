@@ -85,3 +85,22 @@ def test_health_check(client):
         "status": "healthy",
         "mongodb": "connected"
     }
+
+def test_update_student_invalid_id(client):
+    response = client.get('/update/invalid-id')
+    assert response.status_code == 400
+
+
+def test_update_student_not_found(client):
+    response = client.get('/update/000000000000000000000000')
+    assert response.status_code == 404
+
+
+def test_delete_student_invalid_id(client):
+    response = client.get('/delete/invalid-id')
+    assert response.status_code == 400
+
+
+def test_delete_student_not_found(client):
+    response = client.get('/delete/000000000000000000000000')
+    assert response.status_code == 404
