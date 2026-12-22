@@ -2,21 +2,18 @@
 
 A Flask-based web application to manage student records using MongoDB. Users can add, view, update, and delete student information.
 
-This project is also being configured as part of a CI/CD assignment using Docker, GitHub Actions, AWS ECR, and Amazon EC2.
-
----
+This project demonstrates an end-to-end CI/CD pipeline using Docker, GitHub Actions, Amazon ECR, Amazon EC2, and AWS Systems Manager (SSM).
 
 ## Features
 
 - List all students on the home page.
-- Add new student records.
-- Update existing student details.
-- Delete student records.
-- MongoDB database integration.
-- Health check endpoint to verify application and database connectivity.
+- Add, update, and delete student records.
+- MongoDB database integration using Flask-PyMongo.
+- Health endpoint to verify application and database connectivity.
 - Docker containerization.
-
----
+- Automated tests using Pytest.
+- Automated build, image publishing, and EC2 deployment.
+- Success and failure email notifications.
 
 ## Tech Stack
 
@@ -29,9 +26,10 @@ This project is also being configured as part of a CI/CD assignment using Docker
 | Testing | Pytest |
 | Containerization | Docker |
 | CI/CD | GitHub Actions |
-| Cloud Deployment | AWS ECR and Amazon EC2 |
-
----
+| Container Registry | Amazon ECR |
+| Cloud Hosting | Amazon EC2 |
+| Remote Deployment | AWS Systems Manager |
+| Authentication | AWS IAM and GitHub OIDC |
 
 ## Prerequisites
 
@@ -39,8 +37,7 @@ This project is also being configured as part of a CI/CD assignment using Docker
 - MongoDB
 - Git
 - Docker Desktop (for containerized execution)
-
----
+- AWS account (for cloud deployment)
 
 ## Local Setup
 
@@ -60,13 +57,11 @@ python -m venv .venv
 Activate it:
 
 **Windows PowerShell**
-
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
 **Linux / macOS**
-
 ```bash
 source .venv/bin/activate
 ```
@@ -98,21 +93,11 @@ Make sure MongoDB is running and accessible at the connection URI configured in 
 python app.py
 ```
 
-Open:
-
-http://localhost:5000/
-
----
+Open http://localhost:5000/.
 
 ## Health Check
 
-The application provides a health endpoint:
-
-```http
-GET /health
-```
-
-It checks MongoDB connectivity by executing a MongoDB ping command.
+The application provides a `GET /health` endpoint. It checks MongoDB connectivity by executing a MongoDB ping command.
 
 **Successful response (HTTP 200):**
 
@@ -132,31 +117,31 @@ It checks MongoDB connectivity by executing a MongoDB ping command.
 }
 ```
 
-Test the endpoint:
+Test locally:
 
 ```bash
 curl http://localhost:5000/health
 ```
 
----
-
 ## Running Tests
 
-Run the test suite using:
+Run the test suite:
 
 ```bash
 python -m pytest -v
 ```
 
-The tests cover:
+The current test suite contains 9 tests covering:
 
-- Home page
-- Adding a student
-- Updating a student
-- Deleting a student
-- MongoDB health check
+- Home page rendering.
+- Adding a student.
+- Updating a student.
+- Deleting a student.
+- MongoDB health check.
+- Invalid student ID handling for update and delete.
+- Non-existent student handling for update and delete.
 
----
+GitHub Actions runs the tests before Docker build and deployment. A test failure stops the pipeline before the image build, ECR push, and EC2 deployment stages.
 
 ## Docker Setup
 
@@ -172,82 +157,113 @@ docker build -t flask-student-app:v1 .
 docker network create student-network
 ```
 
-### 3. Start MongoDB container
+### 3. Start MongoDB
 
 ```bash
 docker run -d --name student-mongo --network student-network -e MONGO_INITDB_DATABASE=student_db -v student-mongo-data:/data/db mongo:8
 ```
 
-### 4. Start Flask application container
+### 4. Start the Flask application
 
 ```bash
 docker run -d --name student-web --network student-network -p 5000:5000 --restart unless-stopped -e MONGO_URI=mongodb://student-mongo:27017/student_db -e SECRET_KEY=docker-dev-secret-key flask-student-app:v1
 ```
 
-### 5. Verify running containers
+The example secret above is for local development only. Use a secure secret in real deployments.
+
+### 5. Verify containers and health
 
 ```bash
 docker ps
+curl http://localhost:5000/health
 ```
-
-### 6. Verify application health
-
-Open:
-
-http://localhost:5000/health
-
-Expected response:
-
-```json
-{
-  "status": "healthy",
-  "mongodb": "connected"
-}
-```
-
----
 
 ## CI/CD Pipeline
 
-The project uses GitHub Actions to automate testing, Docker image creation, and deployment to AWS.
+The GitHub Actions workflow is located at `.github/workflows/ci-cd.yml`.
+
+### Triggers
+
+- Automatically runs on pushes to the `main` branch.
+- Supports manual execution through `workflow_dispatch`.
 
 ### Pipeline stages
 
-1. **Trigger:** Runs on pushes to `main` or manual workflow dispatch.
-2. **Checkout:** Retrieves source code from GitHub.
-3. **Test environment:** Sets up Python 3.12 and MongoDB 8.
-4. **Dependencies:** Installs packages from `requirements.txt`.
-5. **Automated testing:** Runs `pytest`.
+1. **Checkout:** Retrieves source code from GitHub.
+2. **Test environment:** Sets up Python 3.12 and a MongoDB 8 service container.
+3. **Install dependencies:** Installs packages from `requirements.txt`.
+4. **Run tests:** Executes `python -m pytest -v`.
+5. **Validate AWS configuration:** Checks the configured AWS role ARN.
 6. **AWS authentication:** Uses GitHub Actions OIDC to assume an IAM role without long-lived AWS access keys.
-7. **Build and push:** Builds the Docker image and pushes it to Amazon ECR, tagged with the Git commit SHA.
-8. **Deployment:** Uses AWS Systems Manager (SSM) to deploy the image to EC2.
-9. **Health verification:** Checks the `/health` endpoint and MongoDB connectivity.
-10. **Notifications:** Sends email notifications for pipeline success or failure.
+7. **ECR login:** Authenticates to Amazon ECR.
+8. **Docker build:** Builds the application image and tags it with the full Git commit SHA.
+9. **ECR push:** Pushes the SHA-tagged image to Amazon ECR.
+10. **EC2 deployment:** Uses AWS Systems Manager Run Command to deploy the image to EC2.
+11. **Health verification:** Checks the deployed application's `/health` endpoint.
+12. **Email notification:** Sends a success or failure report, including the failed stage when applicable.
 
 ### AWS deployment architecture
 
 - **Amazon ECR:** Stores versioned Docker images.
 - **Amazon EC2:** Hosts the Flask application and MongoDB containers.
-- **AWS Systems Manager:** Executes deployment commands remotely.
+- **AWS Systems Manager:** Executes deployment and health-check commands remotely.
 - **IAM and OIDC:** Provide role-based authentication between GitHub Actions and AWS.
-- **Docker Network:** Enables communication between Flask and MongoDB.
-- **MongoDB Volume:** Provides persistent database storage.
+- **Docker network:** Enables communication between Flask and MongoDB.
+- **MongoDB volume:** Keeps database files persistent across container restarts.
 
-The Flask application is mapped to `127.0.0.1:5000` on the EC2 host and is not directly exposed on a public network port.
+The Flask application is bound to `127.0.0.1:5000` on the EC2 host. It is not directly exposed on a public network interface.
 
----
+### GitHub repository configuration
+
+Configure these **Actions secrets** in the repository:
+
+| Secret | Purpose |
+|---|---|
+| `AWS_ROLE_ARN` | IAM role assumed through GitHub OIDC |
+| `SMTP_SERVER` | SMTP server address |
+| `SMTP_PORT` | SMTP server port |
+| `SMTP_USERNAME` | SMTP account username |
+| `SMTP_PASSWORD` | SMTP authentication password |
+| `NOTIFICATION_EMAIL` | Email recipient for pipeline notifications |
+
+Configure these **Actions variables**:
+
+| Variable | Purpose |
+|---|---|
+| `AWS_REGION` | AWS deployment region |
+| `ECR_REPOSITORY` | Amazon ECR repository name |
+| `EC2_INSTANCE_ID` | Target EC2 instance ID |
+
+Do not publish actual secret values, passwords, private keys, or `.env` files.
+
+### Email notifications
+
+The workflow sends an email after each pipeline execution.
+
+**Success notification includes:**
+- Pipeline status.
+- Repository and branch.
+- Commit SHA.
+- ECR image tag.
+- EC2 instance ID.
+- GitHub Actions run URL.
+
+**Failure notification includes:**
+- Failure status.
+- Failed pipeline stage.
+- Repository and branch.
+- Commit SHA.
+- GitHub Actions run URL.
 
 ## Security
 
 - GitHub Actions authenticates with AWS using OIDC instead of long-lived AWS access keys.
-- AWS access is controlled through IAM roles and permissions.
-- Sensitive configuration and SMTP credentials are stored in GitHub Actions Secrets.
-- Do not commit `.env`, private keys, passwords, or other sensitive files to Git.
-- MongoDB is accessed through the internal Docker network and is not publicly exposed.
+- AWS permissions are controlled through IAM roles.
+- SMTP credentials and sensitive configuration are stored in GitHub Actions Secrets.
+- Actual `.env` files, private keys, and passwords must not be committed.
+- MongoDB communicates with Flask through the internal Docker network.
 - The application is bound to localhost on the EC2 host.
 - AWS Systems Manager is used for remote deployment and administration.
-
----
 
 ## Project Structure
 
@@ -264,6 +280,12 @@ flask_Practice/
 |   |-- add_student.html
 |   |-- update_student.html
 |
+|-- CI-CD-Assignment-Evidence/
+|   |-- 01-Successful-Pipeline/
+|   |-- 02-Failed-Pipeline/
+|   |-- 03-Success-Email/
+|   |-- 04-Failure-Email/
+|
 |-- app.py
 |-- test_app.py
 |-- requirements.txt
@@ -275,7 +297,20 @@ flask_Practice/
 |-- azure-pipelines.yml
 |-- README.md
 |-- LICENSE
-## Screenshots
+```
+
+## Assignment Evidence
+
+Screenshots and supporting evidence are available in the [CI/CD Assignment Evidence folder](https://github.com/ipriyank9/flask_Practice/tree/main/CI-CD-Assignment-Evidence).
+
+The folder contains evidence for:
+- Successful GitHub Actions pipeline execution.
+- EC2 deployment and application health verification.
+- Failed pipeline execution.
+- Success email notification.
+- Failure email notification.
+
+## Application Screenshots
 
 **Home Page**
 
@@ -294,8 +329,6 @@ Form to add a new student.
 Form pre-filled with existing student details.
 
 <img width="1905" height="897" alt="Update Student" src="https://github.com/user-attachments/assets/04febf01-879f-431f-ab07-abcfb993acf1" />
-
----
 
 ## License
 
